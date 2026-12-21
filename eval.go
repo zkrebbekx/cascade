@@ -1,6 +1,9 @@
 package cascade
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // Get returns the current value of k, computing it and any stale precedents it
 // needs, in dependency order, on demand. Nodes that are already clean are
@@ -92,9 +95,9 @@ func (g *Graph[K, V]) RecalcFrom(keys ...K) error {
 // staleClosure gathers the stale nodes that must be computed before k can be
 // resolved, k included. Traversal stops at clean nodes: the "dirty implies all
 // dependents dirty" invariant guarantees a clean node has no stale precedents.
-func (g *Graph[K, V]) staleClosure(k K) ([]K, map[K]struct{}) {
-	list := make([]K, 0, 8)
-	set := make(map[K]struct{}, 8)
+func (g *Graph[K, V]) staleClosure(k K) (list []K, set map[K]struct{}) {
+	list = make([]K, 0, 8)
+	set = make(map[K]struct{}, 8)
 	g.collectStale(k, &list, set)
 	return list, set
 }
@@ -209,7 +212,7 @@ func (g *Graph[K, V]) compute(n *node[K, V]) error {
 		return g.report(n)
 	}
 	n.val = zero
-	if _, ok := err.(*EvalError[K]); !ok {
+	if _, ok := errors.AsType[*EvalError[K]](err); !ok {
 		// A plain error from the formula: wrap it so the node is named.
 		err = &EvalError[K]{Key: n.key, Cause: n.key, Err: err}
 	}
@@ -231,7 +234,7 @@ func (g *Graph[K, V]) call(n *node[K, V], vals map[K]V) (v V, err error) {
 		v = zero
 		cause, ok := r.(error)
 		if !ok {
-			cause = fmt.Errorf("panic: %v", r)
+			cause = fmt.Errorf("%w: %v", errPanic, r)
 		}
 		err = &EvalError[K]{Key: n.key, Cause: n.key, Panic: true, PanicValue: r, Err: cause}
 	}()

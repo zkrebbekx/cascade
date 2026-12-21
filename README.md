@@ -31,7 +31,7 @@ formula can be an expr program, a CEL program, or a plain Go closure — and
   process.
 - **Deep graphs are safe.** Marking, sorting and evaluation are all iterative.
   A chain of 100,000 nodes is a test case, not a stack overflow.
-- **Zero dependencies.** Go 1.23+.
+- **Zero dependencies.** Go 1.26+.
 
 ```go
 import "github.com/zkrebbekx/cascade"

@@ -12,6 +12,9 @@ type Batch[K comparable, V any] struct {
 // that intent a scope. It is sugar, not a different execution mode.
 func (b *Batch[K, V]) graph() *Graph[K, V] {
 	if b.g == nil {
+		// A Batch kept past its callback is a bug in the caller; the methods
+		// that use it have no error result to report it with.
+		// ast-grep-ignore: no-panic-in-library
 		panic("cascade: Batch used after its Batch call returned")
 	}
 	return b.g

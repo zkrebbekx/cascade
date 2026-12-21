@@ -1,9 +1,18 @@
 package cascade
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
+
+// ErrNilFormula is returned by [Graph.SetFormula] when the compute function is
+// nil. The graph is left unchanged.
+var ErrNilFormula = errors.New("cascade: SetFormula: nil compute function")
+
+// errPanic is the cause of an [EvalError] whose compute function panicked with
+// a value that is not an error.
+var errPanic = errors.New("panic")
 
 // rooted is implemented by cascade errors that can name the node where a
 // failure originated, so that propagation can carry the root cause downstream.

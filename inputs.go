@@ -29,6 +29,8 @@ func (in Inputs[K, V]) Get(k K) (V, error) {
 func (in Inputs[K, V]) MustGet(k K) V {
 	v, err := in.Get(k)
 	if err != nil {
+		// MustGet panics by contract; the engine recovers it into an EvalError.
+		// ast-grep-ignore: no-panic-in-library
 		panic(err)
 	}
 	return v

@@ -90,9 +90,8 @@ func main() {
 	_ = g.Recalc()
 	fmt.Printf("computed %d nodes: %s\n", len(computed), strings.Join(computed, " "))
 
-	if _, err := g.Get(total); err != nil {
-		var ee *cascade.EvalError[string]
-		if errors.As(err, &ee) {
+	if _, err = g.Get(total); err != nil {
+		if ee, ok := errors.AsType[*cascade.EvalError[string]](err); ok {
 			fmt.Printf("%s is unavailable because %s failed\n", ee.Key, ee.Cause)
 		}
 		fmt.Println("underlying:", errors.Is(err, errNegativeSeats))
@@ -111,7 +110,7 @@ func main() {
 		func(in cascade.Inputs[string, float64]) (float64, error) {
 			return in.MustGet(total) - in.MustGet("credit"), nil
 		})
-	if _, err := g.Get("balance_due"); err != nil {
+	if _, err = g.Get("balance_due"); err != nil {
 		fmt.Println("not ready:", err)
 	}
 	g.SetValue("credit", 100)

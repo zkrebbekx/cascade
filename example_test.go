@@ -70,11 +70,12 @@ func Example_minimalRecompute() {
 	// d = 20
 }
 
+// errNoRate is the error the rate formula returns in Example_errorPropagation.
+var errNoRate = errors.New("no rate available")
+
 // Example_errorPropagation shows a failure travelling downstream while still
 // naming the node that actually broke.
 func Example_errorPropagation() {
-	errNoRate := errors.New("no rate available")
-
 	g := cascade.New[string, float64]()
 	g.SetValue("amount", 100)
 	_ = g.SetFormula("rate", nil, func(cascade.Inputs[string, float64]) (float64, error) {
@@ -86,8 +87,7 @@ func Example_errorPropagation() {
 
 	_, err := g.Get("converted")
 
-	var ee *cascade.EvalError[string]
-	if errors.As(err, &ee) {
+	if ee, ok := errors.AsType[*cascade.EvalError[string]](err); ok {
 		fmt.Println("failed node:", ee.Key)
 		fmt.Println("root cause: ", ee.Cause)
 	}
@@ -112,8 +112,7 @@ func Example_cycle() {
 
 	err := g.SetFormula("a", []string{"c"}, pass("c"))
 
-	var ce *cascade.CycleError[string]
-	if errors.As(err, &ce) {
+	if ce, ok := errors.AsType[*cascade.CycleError[string]](err); ok {
 		fmt.Println(ce)
 		fmt.Println("path:", ce.Path())
 	}
@@ -159,8 +158,7 @@ func Example_panicContainment() {
 
 	_, err := g.Get("recip")
 
-	var ee *cascade.EvalError[string]
-	if errors.As(err, &ee) {
+	if ee, ok := errors.AsType[*cascade.EvalError[string]](err); ok {
 		fmt.Println("panicked:", ee.Panic)
 		fmt.Println("node:", ee.Key)
 	}
