@@ -1,6 +1,6 @@
 module github.com/zkrebbekx/cascade/examples
 
-go 1.23
+go 1.26.0
 
 require github.com/zkrebbekx/cascade v0.0.0
 

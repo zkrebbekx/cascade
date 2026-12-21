@@ -159,13 +159,14 @@ func (g *Graph[K, V]) SetValue(k K, v V) {
 // resolves normally.
 //
 // If the edges would close a cycle, SetFormula returns *[CycleError] and the
-// graph is left exactly as it was — no partial mutation. fn must not be nil.
+// graph is left exactly as it was — no partial mutation. A nil fn returns
+// [ErrNilFormula], also with no change.
 //
 // k and its transitive dependents are marked stale; nothing is computed.
 func (g *Graph[K, V]) SetFormula(k K, deps []K, fn func(in Inputs[K, V]) (V, error)) error {
 	g.mustBeIdle()
 	if fn == nil {
-		panic("cascade: SetFormula: nil compute function")
+		return ErrNilFormula
 	}
 
 	unique := dedup(deps)
@@ -435,6 +436,9 @@ func (g *Graph[K, V]) pathTo(src, dst K) ([]K, bool) {
 // node, so a misbehaving formula fails itself rather than the process.
 func (g *Graph[K, V]) mustBeIdle() {
 	if g.busy {
+		// A compute function that edits or reads its own Graph is a bug in the
+		// caller, like a sync.Mutex locked twice; there is no error to return.
+		// ast-grep-ignore: no-panic-in-library
 		panic("cascade: reentrant use of Graph from inside a compute function")
 	}
 }

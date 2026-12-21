@@ -17,6 +17,9 @@ import (
 
 type counter struct{ hits map[string]int }
 
+// errFailed is the error the failing test formulas return.
+var errFailed = errors.New("failed")
+
 func newCounter() *counter { return &counter{hits: map[string]int{}} }
 
 func (c *counter) count(k string) { c.hits[k]++ }
@@ -232,8 +235,12 @@ func TestTopoOrder(t *testing.T) {
 					t.Fatalf("order = %v, want 6 keys", order)
 				}
 				for _, pair := range [][2]string{
-					{"A", "B"}, {"A", "C"}, {"Z", "C"},
-					{"B", "D"}, {"C", "D"}, {"D", "E"},
+					{"A", "B"},
+					{"A", "C"},
+					{"Z", "C"},
+					{"B", "D"},
+					{"C", "D"},
+					{"D", "E"},
 				} {
 					if pos[pair[0]] >= pos[pair[1]] {
 						t.Errorf("%s must come before %s in %v", pair[0], pair[1], order)
@@ -591,7 +598,7 @@ func TestErrorPropagation(t *testing.T) {
 		g := cascade.New[string, int]()
 		fail := func(name string) func(cascade.Inputs[string, int]) (int, error) {
 			return func(cascade.Inputs[string, int]) (int, error) {
-				return 0, fmt.Errorf("%s failed", name)
+				return 0, fmt.Errorf("%w: %s", errFailed, name)
 			}
 		}
 		mustSetFormula(t, g, "X", nil, fail("X"))
@@ -865,8 +872,7 @@ func TestUndeclaredReads(t *testing.T) {
 				if !errors.As(err, &ee) || !ee.Panic {
 					t.Fatalf("err = %v, want a panic *EvalError", err)
 				}
-				var ue *cascade.UndeclaredError[string]
-				if !errors.As(err, &ue) {
+				if _, ok := errors.AsType[*cascade.UndeclaredError[string]](err); !ok {
 					t.Fatalf("err = %v, want it to unwrap to *UndeclaredError", err)
 				}
 			})
@@ -1093,13 +1099,17 @@ func TestMutation(t *testing.T) {
 		g := cascade.New[string, int]()
 
 		t.Run("When it is made", func(t *testing.T) {
-			t.Run("Then it panics as a programming error", func(t *testing.T) {
-				defer func() {
-					if recover() == nil {
-						t.Error("want a panic")
-					}
-				}()
-				_ = g.SetFormula("k", nil, nil)
+			err := g.SetFormula("k", nil, nil)
+
+			t.Run("Then it returns ErrNilFormula", func(t *testing.T) {
+				if !errors.Is(err, cascade.ErrNilFormula) {
+					t.Fatalf("err = %v, want ErrNilFormula", err)
+				}
+			})
+			t.Run("Then the key stays undefined", func(t *testing.T) {
+				if g.Len() != 0 {
+					t.Fatalf("Len = %d, want 0", g.Len())
+				}
 			})
 		})
 	})
@@ -1292,8 +1302,7 @@ func TestBatch(t *testing.T) {
 			})
 
 			t.Run("Then the CycleError surfaces from Batch", func(t *testing.T) {
-				var ce *cascade.CycleError[string]
-				if !errors.As(err, &ce) {
+				if _, ok := errors.AsType[*cascade.CycleError[string]](err); !ok {
 					t.Errorf("Batch = %v, want *CycleError", err)
 				}
 			})
@@ -1457,8 +1466,8 @@ func TestClone(t *testing.T) {
 
 const deepN = 100_000
 
-func buildDeep(t testing.TB, n int) *cascade.Graph[int, int] {
-	t.Helper()
+func buildDeep(tb testing.TB, n int) *cascade.Graph[int, int] {
+	tb.Helper()
 	g := cascade.New[int, int]()
 	g.SetValue(0, 1)
 	add1 := func(in cascade.Inputs[int, int]) (int, error) {
@@ -1466,7 +1475,7 @@ func buildDeep(t testing.TB, n int) *cascade.Graph[int, int] {
 	}
 	for i := 1; i <= n; i++ {
 		if err := g.SetFormula(i, []int{i - 1}, add1); err != nil {
-			t.Fatalf("SetFormula(%d): %v", i, err)
+			tb.Fatalf("SetFormula(%d): %v", i, err)
 		}
 	}
 	return g
@@ -1528,27 +1537,29 @@ func TestDeepChain(t *testing.T) {
 // benchmarks
 // ---------------------------------------------------------------------------
 
-func buildWide(b testing.TB, n int) *cascade.Graph[int, int] {
-	b.Helper()
+func buildWide(tb testing.TB, n int) *cascade.Graph[int, int] {
+	tb.Helper()
 	g := cascade.New[int, int]()
 	g.SetValue(-1, 1)
 	leaves := make([]int, n)
 	for i := range n {
 		leaves[i] = i
-		if err := g.SetFormula(i, []int{-1}, func(in cascade.Inputs[int, int]) (int, error) {
+		err := g.SetFormula(i, []int{-1}, func(in cascade.Inputs[int, int]) (int, error) {
 			return in.MustGet(-1) * 2, nil
-		}); err != nil {
-			b.Fatalf("SetFormula: %v", err)
+		})
+		if err != nil {
+			tb.Fatalf("SetFormula: %v", err)
 		}
 	}
-	if err := g.SetFormula(-2, leaves, func(in cascade.Inputs[int, int]) (int, error) {
+	err := g.SetFormula(-2, leaves, func(in cascade.Inputs[int, int]) (int, error) {
 		total := 0
 		for _, k := range in.Keys() {
 			total += in.MustGet(k)
 		}
 		return total, nil
-	}); err != nil {
-		b.Fatalf("SetFormula: %v", err)
+	})
+	if err != nil {
+		tb.Fatalf("SetFormula: %v", err)
 	}
 	return g
 }
@@ -1589,9 +1600,10 @@ func BenchmarkIncrementalChange(b *testing.B) {
 	// n independent pairs: changing one input touches exactly one formula.
 	for i := range n {
 		g.SetValue(i, i)
-		if err := g.SetFormula(n+i, []int{i}, func(in cascade.Inputs[int, int]) (int, error) {
+		err := g.SetFormula(n+i, []int{i}, func(in cascade.Inputs[int, int]) (int, error) {
 			return in.MustGet(in.Keys()[0]) * 2, nil
-		}); err != nil {
+		})
+		if err != nil {
 			b.Fatal(err)
 		}
 	}
